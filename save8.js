@@ -1,4 +1,4 @@
-// Torr Download v8. Load instead of save7.js. No external dependencies.
+// Torr Download v8.1. Load instead of save7.js. No external dependencies.
 (function () {
   'use strict';
   if (window.__LAMPA_TORR_DOWNLOAD_V8__) return;
@@ -70,6 +70,29 @@
       if (res.body) await res.body.cancel();
       throw Error('Ответ TSArea не соответствует файлу (HTTP '+res.status+')');
     }
+    if (!dir) {
+      // Chrome can spool the Blob to temporary storage. Never accumulate an array of chunks.
+      let received = 0;
+      const measured = res.body.pipeThrough(new TransformStream({
+        transform(chunk, controller) {
+          received += chunk.byteLength;
+          progress(received,job.size || len);
+          controller.enqueue(chunk);
+        }
+      }), {signal});
+      const blob = await new Response(measured).blob();
+      if (signal.aborted) throw Error('Стоп');
+      if (!received || blob.size !== received || ((job.size || len) && received !== (job.size || len)))
+        throw Error('Неполный файл');
+      const link = document.createElement('a');
+      link.download = job.name;
+      link.href = URL.createObjectURL(blob);
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(()=>URL.revokeObjectURL(link.href),60000);
+      return;
+    }
     const reader = res.body.getReader();
     let handle, out, bytes = 0;
     try {
@@ -127,13 +150,17 @@
     const controls = document.createElement('div');
     box.append(state,bar,controls);
     let at = 0;
+    const hint = document.createElement('div');
+    hint.style.cssText = 'font-size:14px;color:#bfdfec;margin:8px 0';
+    box.insertBefore(hint,controls);
     function close() { box.remove(); busy = false; }
     function offer(msg) {
       controls.textContent = '';
       state.textContent = msg;
       bar.hidden = true;
       if (at < jobs.length) {
-        if (window.showDirectoryPicker) controls.append(button('Выбрать папку',run));
+        if (window.showDirectoryPicker) controls.append(button('Выбрать папку',()=>run(true)));
+        controls.append(button('В загрузки браузера',()=>run(false)));
         controls.append(button('Список для curl',()=>{
           curlList(jobs.slice(at));
           state.textContent = 'Сохраните tsarea.txt в папку для серий. В этой папке откройте PowerShell и выполните curl.exe -q -K tsarea.txt . Файл содержит личные ссылки TSArea, удалите его после загрузки.';
@@ -141,12 +168,13 @@
       }
       controls.append(button('Закрыть',close));
     }
-    async function run() {
+    async function run(pick) {
       const ctl = new AbortController();
       controls.textContent = '';
       controls.append(button('Стоп',()=>ctl.abort()));
       try {
-        const dir = await window.showDirectoryPicker({mode:'readwrite'});
+        hint.textContent = pick ? '' : 'Не закрывайте вкладку. Разрешите скачивание нескольких файлов. Проверяйте загрузки по Ctrl+J.';
+        const dir = pick ? await window.showDirectoryPicker({mode:'readwrite'}) : null;
         for (; at<jobs.length; at++) {
           if (ctl.signal.aborted) break;
           const job = jobs[at];
@@ -162,15 +190,14 @@
             state.textContent = title+' · '+(n/1048576).toFixed(1)+' МБ'+(total?' · '+Math.floor(100*n/total)+'%':'');
           });
         }
-        offer((at===jobs.length?'Готово':'Остановлено')+' · '+at+' из '+jobs.length);
+        offer((at===jobs.length ? (pick ? 'Готово' : 'Передано браузеру') : 'Остановлено')+' · '+at+' из '+jobs.length);
       } catch (e) {
         const message = ctl.signal.aborted || e.name==='AbortError' ? 'Остановлено' :
           e instanceof TypeError ? 'Браузер не смог получить файл. Попробуйте список для curl.' : e.message;
-        offer(message+' Сохранено '+at+' из '+jobs.length);
+        offer(message+(pick?' Сохранено ':' Передано браузеру ')+at+' из '+jobs.length);
       }
     }
-    if (window.showDirectoryPicker) run();
-    else offer('Для выбора папки откройте Lampa по HTTPS в Chrome или Edge либо используйте curl.');
+    run(typeof window.showDirectoryPicker === 'function');
   }
 
   function render(e) {
@@ -201,7 +228,7 @@
   function init() {
     if (!window.Lampa?.Listener) return false;
     Lampa.Listener.follow('torrent_file',render);
-    Lampa.Noty.show('Torr Download v8 загружен');
+    Lampa.Noty.show('Torr Download v8.1 загружен');
     return true;
   }
   if (!init()) {
