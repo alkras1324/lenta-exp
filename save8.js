@@ -1,4 +1,4 @@
-// Torr Download v8.1. Load instead of save7.js. No external dependencies.
+// Torr Download v8.2. Load instead of save7.js. No external dependencies.
 (function () {
   'use strict';
   if (window.__LAMPA_TORR_DOWNLOAD_V8__) return;
@@ -148,30 +148,34 @@
     const bar = document.createElement('progress');
     bar.style.cssText = 'width:100%;margin:12px 0';
     const controls = document.createElement('div');
-    box.append(state,bar,controls);
+
     let at = 0;
     const hint = document.createElement('div');
     hint.style.cssText = 'font-size:14px;color:#bfdfec;margin:8px 0';
-    box.insertBefore(hint,controls);
+    // Lampa overrides Element.append and only accepts a single argument.
+    box.appendChild(state);
+    box.appendChild(bar);
+    box.appendChild(hint);
+    box.appendChild(controls);
     function close() { box.remove(); busy = false; }
     function offer(msg) {
       controls.textContent = '';
       state.textContent = msg;
       bar.hidden = true;
       if (at < jobs.length) {
-        if (window.showDirectoryPicker) controls.append(button('Выбрать папку',()=>run(true)));
-        controls.append(button('В загрузки браузера',()=>run(false)));
-        controls.append(button('Список для curl',()=>{
+        if (window.showDirectoryPicker) controls.appendChild(button('Выбрать папку',()=>run(true)));
+        controls.appendChild(button('В загрузки браузера',()=>run(false)));
+        controls.appendChild(button('Список для curl',()=>{
           curlList(jobs.slice(at));
           state.textContent = 'Сохраните tsarea.txt в папку для серий. В этой папке откройте PowerShell и выполните curl.exe -q -K tsarea.txt . Файл содержит личные ссылки TSArea, удалите его после загрузки.';
         }));
       }
-      controls.append(button('Закрыть',close));
+      controls.appendChild(button('Закрыть',close));
     }
     async function run(pick) {
       const ctl = new AbortController();
       controls.textContent = '';
-      controls.append(button('Стоп',()=>ctl.abort()));
+      controls.appendChild(button('Стоп',()=>ctl.abort()));
       try {
         hint.textContent = pick ? '' : 'Не закрывайте вкладку. Разрешите скачивание нескольких файлов. Проверяйте загрузки по Ctrl+J.';
         const dir = pick ? await window.showDirectoryPicker({mode:'readwrite'}) : null;
@@ -228,7 +232,7 @@
   function init() {
     if (!window.Lampa?.Listener) return false;
     Lampa.Listener.follow('torrent_file',render);
-    Lampa.Noty.show('Torr Download v8.1 загружен');
+    Lampa.Noty.show('Torr Download v8.2 загружен');
     return true;
   }
   if (!init()) {
